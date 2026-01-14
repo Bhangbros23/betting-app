@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>BhangBros Betting App — MVP</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root { --bg:#0f172a; --card:#111827; --text:#e5e7eb; --accent:#22c55e; --muted:#9ca3af; }
+    body { margin:0; font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto; background:var(--bg); color:var(--text); }
+    header { padding:16px 24px; border-bottom:1px solid #1f2937; display:flex; justify-content:space-between; align-items:center; }
+    .brand { display:flex; align-items:center; gap:10px; }
+    .logo { width:28px; height:28px; border-radius:6px; background:linear-gradient(135deg,#22c55e,#16a34a); border:1px solid #14532d; }
+    .container { max-width:1000px; margin:24px auto; padding:0 16px; display:grid; grid-template-columns:2fr 1fr; gap:16px; }
+    .card { background:var(--card); border:1px solid #1f2937; border-radius:12px; padding:16px; }
+    h2 { margin:0 0 12px; font-size:18px; }
+    .event { display:flex; justify-content:space-between; padding:12px; border:1px solid #1f2937; border-radius:10px; margin-bottom:10px; }
+    .selections { display:flex; gap:8px; flex-wrap:wrap; }
+    button { background:#1f2937; color:var(--text); border:1px solid #374151; padding:8px 12px; border-radius:8px; cursor:pointer; }
+    button.primary { background:var(--accent); color:#0b0f1a; border:none; }
+    input, select { background:#0b1220; color:var(--text); border:1px solid #374151; padding:8px; border-radius:8px; }
+    .row { display:flex; gap:8px; align-items:center; }
+    .muted { color:var(--muted); font-size:12px; }
+    .list { display:flex; flex-direction:column; gap:8px; }
+    .pill { padding:4px 8px; border:1px solid #374151; border-radius:999px; font-size:12px; }
+    .right { text-align:right; }
+    footer { margin:24px auto; max-width:1000px; padding:0 16px; color:var(--muted); font-size:12px; }
+    a { color:#22c55e; text-decoration:none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo"></div>
+      <div><strong>BhangBros Betting App</strong> <span class="muted">MVP</span></div>
+    </div>
+    <div class="row">
+      <span>Balance:</span><strong id="balance">1000.00</strong>
+      <button id="addFunds">Add 100</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <div class="card">
+      <h2>Events & odds</h2>
+      <div id="events"></div>
+    </div>
+
+    <div class="card">
+      <h2>Bet slip</h2>
+      <div class="list" id="betslip"></div>
+      <div class="row" style="margin-top:8px;">
+        <input id="stake" type="number" min="1" step="1" placeholder="Stake" />
+        <button class="primary" id="placeBet">Place bet</button>
+      </div>
+      <div class="row" style="margin-top:8px;">
+        <span class="muted">Potential payout:</span><strong id="payout">0.00</strong>
+      </div>
+    </div>
+  </div>
+
+  <div class="container">
+    <div class="card">
+      <h2>My bets</h2>
+      <div id="mybets" class="list"></div>
+    </div>
+    <div class="card">
+      <h2>Admin (MVP)</h2>
+      <div class="list" id="admin"></div>
+    </div>
+  </div>
+
+  <footer>
+    <p>Demo only—no real money. For licensing and compliance, consult local regulations and legal counsel.</p>
+  </footer>
+
+  <script>
+    const state = {
+      balance: 1000,
+      events: [
+        { id: 1, name: "Leopards vs Sharks", start: "2026-01-15 20:00", status: "open",
+          market: [
+            { id: "1H", name: "Leopards", odds: 2.10 },
+            { id: "X",  name: "Draw",     odds: 3.40 },
+            { id: "2A", name: "Sharks",   odds: 2.80 }
+          ]
+        },
+        { id: 2, name: "Falcons vs Rhinos", start: "2026-01-16 18:00", status: "open",
+          market: [
+            { id: "1H", name: "Falcons", odds: 1.95 },
+            { id: "X",  name: "Draw",    odds: 3.60 },
+            { id: "2A", name: "Rhinos",  odds: 3.10 }
+          ]
+        }
+      ],
+      betslip: null,
+      bets: []
+    };
+
+    const fmt = n => Number(n).toFixed(2);
+
+    function renderBalance() {
+      document.getElementById('balance').textContent = fmt(state.balance);
+    }
+
+    function renderEvents() {
+      const root = document.getElementById('events');
+      root.innerHTML = '';
+      state.events.forEach(ev => {
+        const div = document.createElement('div');
+        div.className = 'event';
+        const left = document.createElement('div');
+        left.innerHTML = `<div><strong>${ev.name}</strong></div>
+                          <div class="muted">${ev.start} • <span class="pill">${ev.status}</span></div>`;
+        const right = document.createElement('div');
+        right.className = 'selections';
+        ev.market.forEach(sel => {
+          const btn = document.createElement('button');
+          btn.textContent = `${sel.name} @ ${sel.odds}`;
+          btn.onclick = () => addToBetslip(ev, sel);
+          right.appendChild(btn);
+        });
+        div.appendChild(left); div.appendChild(right);
+        root.appendChild(div);
+      });
+    }
+
+    function addToBetslip(event, selection) {
+      state.betslip = { eventId: event.id, eventName: event.name, selectionId: selection.id, selectionName: selection.name, odds: selection.odds };
+      renderBetslip();
+    }
+
+    function renderBetslip() {
+      const root = document.getElementById('betslip');
+      root.innerHTML = '';
+      if (!state.betslip) {
+        root.innerHTML = '<div class="muted">No selection added.</div>';
+        document.getElementById('payout').textContent = '0.00';
+        return;
+      }
+      const item = document.createElement('div');
+      item.className = 'event';
+      item.innerHTML = `<div>
+          <div><strong>${state.betslip.eventName}</strong></div>
+          <div class="muted">${state.betslip.selectionName}</div>
+        </div>
+        <div class="right">
+          <div class="pill">Odds ${state.betslip.odds}</div>
+          <button onclick="clearBetslip()">Remove</button>
+        </div>`;
+      root.appendChild(item);
+      updatePayout();
+    }
+
+    function clearBetslip() {
+      state.betslip = null;
+      renderBetslip();
+    }
+
+    function updatePayout() {
+      const stake = Number(document.getElementById('stake').value || 0);
+      const payout = state.betslip ? stake * state.betslip.odds : 0;
+      document.getElementById('payout').textContent = fmt(payout);
+    }
+
+    document.getElementById('stake').addEventListener('input', updatePayout);
+
+    document.getElementById('placeBet').onclick = () => {
+      const stake = Number(document.getElementById('stake').value || 0);
+      if (!state.betslip) return alert('Add a selection first.');
+      if (stake <= 0) return alert('Enter a valid stake.');
+      if (stake > state.balance) return alert('Insufficient balance.');
+      state.balance -= stake;
+      const bet = {
+        id: Date.now(),
+        ...state.betslip,
+        stake,
+        oddsSnapshot: state.betslip.odds,
+        potentialPayout: stake * state.betslip.odds,
+        status: 'pending'
+      };
+      state.bets.push(bet);
+      state.betslip = null;
+      document.getElementById('stake').value = '';
+      renderBalance(); renderBetslip(); renderMyBets();
+    };
+
+    function renderMyBets() {
+      const root = document.getElementById('mybets');
+      root.innerHTML = '';
+      if (!state.bets.length) {
+        root.innerHTML = '<div class="muted">No bets yet.</div>';
+        return;
+      }
+      state.bets.slice().reverse().forEach(b => {
+        const div = document.createElement('div');
+        div.className = 'event';
+        div.innerHTML = `<div>
+            <div><strong>${b.eventName}</strong></div>
+            <div class="muted">${b.selectionName} • Stake ${fmt(b.stake)} • Odds ${b.oddsSnapshot}</div>
+          </div>
+          <div class="right">
+            <div class="pill">${b.status}</div>
+            <div class="muted">Payout ${fmt(b.potentialPayout)}</div>
+          </div>`;
+        root.appendChild(div);
+      });
+    }
+
+    function renderAdmin() {
+      const root = document.getElementById('admin');
+      root.innerHTML = '';
+      state.events.forEach(ev => {
+        const div = document.createElement('div');
+        div.className = 'event';
+        const left = document.createElement('div');
+        left.innerHTML = `<div><strong>${ev.name}</strong></div>
+                          <div class="muted">Status: ${ev.status}</div>`;
+        const right = document.createElement('div');
+        right.className = 'row';
+        const lockBtn = document.createElement('button');
+        lockBtn.textContent = 'Lock market';
+        lockBtn.onclick = () => { ev.status = 'locked'; renderEvents(); renderAdmin(); };
+        const settleSelect = document.createElement('select');
+        settleSelect.innerHTML = '<option value="">Settle result...</option>' +
+          ev.market.map(m => `<option value="${m.id}">${m.name}</option>`).join('');
+        const settleBtn = document.createElement('button');
+        settleBtn.textContent = 'Settle';
+        settleBtn.onclick = () => settleEvent(ev.id, settleSelect.value);
+        right.appendChild(lockBtn); right.appendChild(settleSelect); right.appendChild(settleBtn);
+        div.appendChild(left); div.appendChild(right);
+        root.appendChild(div);
+      });
+    }
+
+    function settleEvent(eventId, winningSelectionId) {
+      if (!winningSelectionId) return alert('Choose a winning selection.');
+      state.bets.forEach(b => {
+        if (b.eventId !== eventId || b.status !== 'pending') return;
+        if (b.selectionId === winningSelectionId) {
+          b.status = 'won';
+          state.balance += b.potentialPayout;
+        } else {
+          b.status = 'lost';
+        }
+      });
+      renderBalance(); renderMyBets();
+      alert('Event settled.');
+    }
+
+    document.getElementById('addFunds').onclick = () => {
+      state.balance += 100;
+      renderBalance();
+    };
+
+    renderBalance(); renderEvents(); renderBetslip(); renderMyBets(); renderAdmin();
+  </script>
+</body>
+</html>
